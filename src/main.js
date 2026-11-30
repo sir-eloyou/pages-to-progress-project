@@ -11,11 +11,6 @@ async function loadPartials() {
 
 import { initQuoteBanner } from "/src/js/components/quoteBanner.js";
 import { initChallengeBadge } from "/src/js/components/challengeBadge.js";
-import { initStatsRow } from "/src/js/components/statsRow.js";
-import { initReadingList } from "/src/js/components/readingList.js";
-import { initFindBooks } from "/src/js/components/findBooks.js";
-import { initProgressSection } from "/src/js/components/progressSection.js";
-import { initCertificateModal } from "/src/js/components/certificateModal.js";
 
 await loadPartials();
 
@@ -30,35 +25,3 @@ initQuoteBanner({
   apiUrl: "https://dummyjson.com/quotes/random"
 });
 
-initStatsRow({
-    templateId: "stats-row-template",
-    containerId: "stats-row-mount",
-    bookGoal: 20
-});
-
-
-
-initReadingList({
-  containerId: "reading-list-mount",
-  bookGoal: 20
-});
-
-initFindBooks({
-  containerId: "find-books-mount",
-  bookGoal: 20
-});
-
-
-
-initProgressSection({
-  containerId: "progress-mount",
-  bookGoal: 20
-});
-
-
-
-// Inside mountApp():
-initCertificateModal({
-  containerId: "certificate-modal-mount",
-  bookGoal: BOOK_GOAL
-});
