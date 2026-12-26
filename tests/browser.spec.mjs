@@ -1,0 +1,51 @@
+import { chromium } from '@playwright/test';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({headless:true, ...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+const context=await browser.newContext({viewport:{width:1440,height:960}});
+const page=await context.newPage();let searches=0,aiCalls=0;
+page.on('pageerror',e=>{console.error('Page error',e.message);});
+await page.route('https://openlibrary.org/**',async route=>{
+ const url=route.request().url();
+ if(url.includes('search.json')){searches++;return route.fulfill({json:{docs:[{key:'/works/OL1W',title:'Example Reading Book',author_name:['Example Author'],first_publish_year:2024,number_of_pages_median:100,edition_key:['OL1M'],isbn:['1234567890']}]}});}
+ if(url.includes('/works/'))return route.fulfill({json:{description:'A sample reading book.'}});
+ return route.fulfill({json:{number_of_pages:100}});
+});
+await page.route('**/api/research-chapters',async route=>{aiCalls++;return route.fulfill({json:{chapters:[{title:'Getting started',sourceUrl:'https://example.org/contents'},{title:'Next steps',sourceUrl:'https://example.org/contents'}],sources:['https://example.org/contents'],reviewRequired:true}})});
+try{
+ await page.goto('http://127.0.0.1:4178');
+ await page.getByText('Book search is locked').waitFor();
+ assert.equal(await page.getByRole('searchbox').isDisabled(),true);
+ assert.equal(searches,0);
+ assert.equal(aiCalls,0);
+ await page.screenshot({path:'/tmp/reading-locked.png',fullPage:true});
+ await page.getByLabel('Book goal').fill('1');
+ await page.getByRole('button',{name:'Start Challenge'}).last().click();
+ assert.equal(await page.getByRole('searchbox').isEnabled(),true);
+ await page.getByRole('searchbox').fill('Example Reading');
+ await page.getByText('Example Reading Book',{exact:true}).first().waitFor();
+ await page.getByRole('button',{name:'View details'}).click();
+ await page.getByRole('button',{name:'Use AI to search for the chapters'}).click();
+ await page.getByLabel('Research access code').fill('test-access-code-only');
+ await page.getByRole('button',{name:'Search with AI'}).click();
+ await page.getByText('Review 2 suggested chapters').waitFor();
+ assert.equal(aiCalls,1);
+ assert.equal(await page.getByRole('button',{name:'Import 2 reviewed chapters'}).isDisabled(),true);
+ await page.getByText('I checked the selected titles against the cited edition.').click();
+ await page.getByRole('button',{name:'Import 2 reviewed chapters'}).click();
+ await page.getByRole('button',{name:'Add to reading list'}).click();
+ await page.getByRole('button',{name:'Log page'}).waitFor();
+ await page.getByLabel('Current page for Example Reading Book').fill('25');
+ await page.getByRole('button',{name:'Log page'}).click();
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('ptp_books'))[0].currentPage),25);
+ await page.screenshot({path:'/tmp/reading-active.png',fullPage:true});
+ await page.reload();await page.getByRole('button',{name:'Log page'}).waitFor();
+ assert.equal(await page.getByLabel('Current page for Example Reading Book').inputValue(),'25');
+ await page.setViewportSize({width:375,height:812});
+ await page.screenshot({path:'/tmp/reading-mobile.png',fullPage:true});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.getByRole('checkbox',{name:'Getting started'}).check();await page.getByRole('checkbox',{name:'Next steps'}).click();
+ await page.getByRole('button',{name:'Certificate'}).click();
+ await page.getByLabel('Name on certificate').fill('Test Reader');
+ assert.equal(await page.getByRole('button',{name:'Download certificate'}).isEnabled(),true);
+ console.log('PASS locked search; start unlock; mocked book search, AI review and import; progress save/reload; mobile; earned certificate. Actual provider not called.');
+}finally{await browser.close();}
