@@ -1,0 +1,37 @@
+name: React reading tracker checks
+on:
+  push:
+    branches: [main, feature/react-reading-dashboard]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Browser acceptance
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4178 --strictPort > /tmp/reading-vite.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4178 >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/browser.spec.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Reading-tracker-screenshots
+          path: /tmp/reading-*.png
+          if-no-files-found: ignore

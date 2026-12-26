@@ -41,7 +41,7 @@ function parseTableOfContents(toc) {
  * @param {string} query
  * @param {number} [limit=4]
  */
-export async function searchOpenLibraryBooks(query, limit = 4) {
+export async function searchOpenLibraryBooks(query, limit = 4, signal) {
   const trimmed = String(query || "").trim();
   if (!trimmed) return [];
 
@@ -57,7 +57,7 @@ export async function searchOpenLibraryBooks(query, limit = 4) {
   ].join(",");
 
   const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(trimmed)}&limit=${limit}&fields=${fields}`;
-  const response = await fetch(url);
+  const response = await fetch(url,{signal});
   if (!response.ok) {
     throw new Error(`Open Library search failed (${response.status})`);
   }
@@ -68,6 +68,7 @@ export async function searchOpenLibraryBooks(query, limit = 4) {
   return docs.map((doc) => ({
     workKey: doc.key || null,
     editionKey: Array.isArray(doc.edition_key) ? doc.edition_key[0] : null,
+    isbn: Array.isArray(doc.isbn) ? doc.isbn[0] : null,
     title: doc.title || "Untitled Book",
     author: Array.isArray(doc.author_name) && doc.author_name.length > 0
       ? doc.author_name.join(", ")
@@ -86,12 +87,12 @@ export async function searchOpenLibraryBooks(query, limit = 4) {
 /**
  * Enriches a search item with work description and edition pages/chapters when available.
  */
-export async function fetchOpenLibraryBookDetails(book) {
+export async function fetchOpenLibraryBookDetails(book, signal) {
   const enriched = { ...book };
 
   if (book.workKey) {
     try {
-      const workRes = await fetch(`https://openlibrary.org${book.workKey}.json`);
+      const workRes = await fetch(`https://openlibrary.org${book.workKey}.json`,{signal});
       if (workRes.ok) {
         const work = await workRes.json();
         const desc = typeof work.description === "string"
@@ -106,7 +107,7 @@ export async function fetchOpenLibraryBookDetails(book) {
 
   if (book.editionKey) {
     try {
-      const edRes = await fetch(`https://openlibrary.org/books/${encodeURIComponent(book.editionKey)}.json`);
+      const edRes = await fetch(`https://openlibrary.org/books/${encodeURIComponent(book.editionKey)}.json`,{signal});
       if (edRes.ok) {
         const ed = await edRes.json();
         if (Number(ed.number_of_pages) > 0) {
@@ -114,7 +115,9 @@ export async function fetchOpenLibraryBookDetails(book) {
         }
         const parsedChapters = parseTableOfContents(ed.table_of_contents);
         if (parsedChapters.length > 0) {
-          enriched.chapters = parsedChapters;
+          const sourceUrl = `https://openlibrary.org/books/${encodeURIComponent(book.editionKey)}`;
+          enriched.chapters = parsedChapters.map(ch=>({...ch,sourceUrl}));
+          enriched.chapterSource = {kind:'Open Library',sources:[sourceUrl]};
         }
       }
     } catch {
